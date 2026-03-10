@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Proiect WebGL</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background-color: #000;
+    }
+    canvas {
+      display: block;
+    }
+  </style>
+  <script type="importmap">
+    {
+        "imports": {
+            "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        }
+    }
+  </script>
+</head>
+<body>
+
+<script type="module">
+  import * as THREE from 'three';
+  import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+  // =========================================================================
+  // 1. Inițializarea Scenei
+  // =========================================================================
+  const scene = new THREE.Scene();
+  const textureLoader = new THREE.TextureLoader();
+
+  const skyTexture = textureLoader.load('textures/sky.jpg');
+  skyTexture.mapping = THREE.EquirectangularReflectionMapping;
+  skyTexture.colorSpace = THREE.SRGBColorSpace;
+  scene.background = skyTexture;
+
+  const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1500);
+  camera.position.set(0, 25, 80);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(window.devicePixelRatio);
+  document.body.appendChild(renderer.domElement);
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.05;
+  controls.maxPolarAngle = Math.PI / 2;
+
+  const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+  scene.add(ambientLight);
+
+  const directionalLight = new THREE.DirectionalLight(0xffffff, 1.8);
+  directionalLight.position.set(50, 150, 50);
+  scene.add(directionalLight);
+
+  // =========================================================================
+  // 2. Încarcarea Texturilor
+  // =========================================================================
+  const grassTexture = textureLoader.load('textures/grass.jpg');
+  grassTexture.wrapS = THREE.RepeatWrapping;
+  grassTexture.wrapT = THREE.RepeatWrapping;
+  grassTexture.colorSpace = THREE.SRGBColorSpace;
+
+  const rockTexture = textureLoader.load('textures/rock.jpg');
+  rockTexture.wrapS = THREE.RepeatWrapping;
+  rockTexture.wrapT = THREE.RepeatWrapping;
+  rockTexture.colorSpace = THREE.SRGBColorSpace;
+
+  // =========================================================================
+  // 3. Teren
+  // =========================================================================
+  const groundGeometry = new THREE.PlaneGeometry(600, 600);
+
+  const groundGrassTexture = grassTexture.clone();
+  groundGrassTexture.needsUpdate = true;
+  groundGrassTexture.repeat.set(30, 30);
+
+  const groundMaterial = new THREE.MeshStandardMaterial({ map: groundGrassTexture, roughness: 0.8 });
+  const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+  ground.rotation.x = -Math.PI / 2;
+  scene.add(ground);
+
+  // =========================================================================
+  // 4. FUNCȚII TEREN
+  // =========================================================================
+  function createProceduralTerrain(size, segments, params, baseTexture) {
+    const geometry = new THREE.PlaneGeometry(size, size, segments, segments);
+    const positionAttribute = geometry.attributes.position;
+
+    const gridSize = segments + 1;
+    const heights = new Float32Array(gridSize * gridSize);
+
+    for (let b = 0; b < params.numBulldozers; b++) {
+      let currX = Math.random() * segments;
+      let currY = Math.random() * segments;
+      const angle = Math.random() * Math.PI * 2;
+      const dx = Math.cos(angle);
+      const dy = Math.sin(angle);
+      const pathLength = Math.floor(Math.random() * params.maxPathLength) + 5;
+      let bucket = 0;
+
+      for (let step = 0; step < pathLength; step++) {
+        currX += dx; currY += dy;
+        const gridX = Math.floor(currX); const gridY = Math.floor(currY);
+        if (gridX < 0 || gridX >= gridSize || gridY < 0 || gridY >= gridSize) break;
+
+        const index = gridY * gridSize + gridX;
+        heights[index] -= params.scrapeVolume;
+        bucket += params.scrapeVolume;
+      }
+
+      const endX = Math.floor(currX); const endY = Math.floor(currY);
+      for (let rY = -params.dropRadius; rY <= params.dropRadius; rY++) {
+        for (let rX = -params.dropRadius; rX <= params.dropRadius; rX++) {
+          const dropX = endX + rX; const dropY = endY + rY;
+          if (dropX >= 0 && dropX < gridSize && dropY >= 0 && dropY < gridSize) {
+            const dist = Math.sqrt(rX * rX + rY * rY);
+            if (dist <= params.dropRadius) {
+              const dropAmount = bucket * (1 - dist / params.dropRadius) * 0.15;
+              heights[dropY * gridSize + dropX] += dropAmount;
+            }
+          }
+        }
+      }
+    }
+
+    for (let pass = 0; pass < params.smoothPasses; pass++) {
+      const tempHeights = new Float32Array(heights.length);
+      for (let i = 0; i < heights.length; i++) tempHeights[i] = heights[i];
+      for (let y = 1; y < gridSize - 1; y++) {
+        for (let x = 1; x < gridSize - 1; x++) {
+          const i = y * gridSize + x;
+          tempHeights[i] = (heights[i] + heights[i - 1] + heights[i + 1] + heights[i - gridSize] + heights[i + gridSize]) / 5;
+        }
+      }
+      for (let i = 0; i < heights.length; i++) heights[i] = tempHeights[i];
+    }
+
+    const centerPoint = segments / 2;
+    for (let i = 0; i < positionAttribute.count; i++) {
+      let finalZ = heights[i];
+      const gridX = i % gridSize;
+      const gridY = Math.floor(i / gridSize);
+      const maxDist = segments / 2;
+
+      if (params.maskType === 'compactRidge') {
+        const distFromCenterX = Math.abs(gridX - centerPoint);
+        const distFromCenterY = Math.abs(gridY - centerPoint);
+
+        const normalizedDist = Math.sqrt(
+          Math.pow(distFromCenterX / (maxDist * 0.8), 2) +
+          Math.pow(distFromCenterY / (maxDist * 0.3), 2)
+        );
+
+        let mask = Math.max(0, 1 - normalizedDist);
+        mask = Math.pow(mask, 1.8);
+        finalZ *= mask;
+
+        if (finalZ > 0) {
+          finalZ = Math.pow(finalZ, 1.15);
+        }
+      }
+
+      if (finalZ < 0) finalZ *= 0.3;
+      finalZ *= params.heightMultiplier;
+      positionAttribute.setZ(i, finalZ);
+    }
+
+    geometry.computeVertexNormals();
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+
+    const meshTexture = baseTexture.clone();
+    meshTexture.needsUpdate = true;
+    const textureRepeatFactor = params.maskType === 'compactRidge' ? size / 15 : size / 10;
+    meshTexture.repeat.set(textureRepeatFactor, textureRepeatFactor);
+
+    const material = new THREE.MeshStandardMaterial({ map: meshTexture, roughness: 0.95 });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.rotation.x = -Math.PI / 2;
+
+    return mesh;
+  }
+
+  // =========================================================================
+  // 5. Peisaj
+  // =========================================================================
+
+  // A. Dealurile din prim-plan
+  const hillsParams = {
+    numBulldozers: 2000, maxPathLength: 20, scrapeVolume: 0.15, dropRadius: 6, heightMultiplier: 1.0, maskType: 'none', smoothPasses: 3
+  };
+  const hillsMesh = createProceduralTerrain(100, 128, hillsParams, grassTexture);
+  hillsMesh.position.set(0, 0.05, 0);
+  scene.add(hillsMesh);
+
+  // B. Munții
+  const mountainsParams = {
+    numBulldozers: 8000,
+    maxPathLength: 15,
+    scrapeVolume: 0.5,
+    dropRadius: 4,
+    heightMultiplier: 9.0,
+    smoothPasses: 2,
+    maskType: 'compactRidge'
+  };
+  const mountainGroupMesh = createProceduralTerrain(200, 256, mountainsParams, rockTexture);
+
+  mountainGroupMesh.position.set(0, -2.0, -70);
+  scene.add(mountainGroupMesh);
+
+  // =========================================================================
+  // 6. Redimensionare si Bucla de Animatie
+  // =========================================================================
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  const raycaster = new THREE.Raycaster();
+  const rayDirection = new THREE.Vector3(0, -1, 0);
+
+  const terrainObjects = [ground, hillsMesh, mountainGroupMesh];
+
+  function animate() {
+    requestAnimationFrame(animate);
+    controls.update();
+
+    const rayOrigin = new THREE.Vector3(camera.position.x, 300, camera.position.z);
+    raycaster.set(rayOrigin, rayDirection);
+    const intersects = raycaster.intersectObjects(terrainObjects);
+
+    if (intersects.length > 0) {
+      const terrainHeight = intersects[0].point.y;
+      const minCameraHeight = terrainHeight + 1.5;
+
+      if (camera.position.y < minCameraHeight) {
+        camera.position.y = minCameraHeight;
+        if (controls.target.y < terrainHeight) {
+          controls.target.y = terrainHeight;
+        }
+      }
+    }
+
+    renderer.render(scene, camera);
+  }
+
+  animate();
+</script>
+</body>
+</html>
