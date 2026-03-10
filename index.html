@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Proiect WebGL - Relief Buldozer și Skybox</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background-color: #000;
+    }
+    canvas {
+      display: block;
+    }
+  </style>
+  <script type="importmap">
+    {
+        "imports": {
+            "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        }
+    }
+  </script>
+</head>
+<body>
+
+<script type="module">
+  import * as THREE from 'three';
+  import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+  // =========================================================================
+  // 1. Inițializarea Scenei si a Texturilor
+  // =========================================================================
+  const scene = new THREE.Scene();
+  const textureLoader = new THREE.TextureLoader();
+
+  const skyTexture = textureLoader.load('textures/sky.jpg');
+  skyTexture.mapping = THREE.EquirectangularReflectionMapping;
+  skyTexture.colorSpace = THREE.SRGBColorSpace;
+  scene.background = skyTexture;
+
+  // =========================================================================
+  // 2. Setarea Camerei
+  // =========================================================================
+  const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+  camera.position.set(0, 15, 40);
+
+  // =========================================================================
+  // 3. Setarea Renderer-ului
+  // =========================================================================
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(window.devicePixelRatio);
+  document.body.appendChild(renderer.domElement);
+
+  // =========================================================================
+  // 4. Controalele (OrbitControls)
+  // =========================================================================
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.05;
+  controls.maxPolarAngle = Math.PI / 2; // Permitem rotația pana la nivelul orizontului
+
+  // =========================================================================
+  // 5. Lumini
+  // =========================================================================
+  const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+  scene.add(ambientLight);
+
+  const directionalLight = new THREE.DirectionalLight(0xffffff, 1.5);
+  directionalLight.position.set(50, 100, 50);
+  scene.add(directionalLight);
+
+  // =========================================================================
+  // 6. Baza / Teren
+  // =========================================================================
+  const groundGeometry = new THREE.PlaneGeometry(300, 300);
+  const groundTexture = textureLoader.load('textures/grass.jpg');
+  groundTexture.wrapS = THREE.RepeatWrapping;
+  groundTexture.wrapT = THREE.RepeatWrapping;
+  groundTexture.repeat.set(30, 30);
+  groundTexture.colorSpace = THREE.SRGBColorSpace;
+
+  const groundMaterial = new THREE.MeshStandardMaterial({
+    map: groundTexture,
+    roughness: 0.8
+  });
+  const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+  ground.rotation.x = -Math.PI / 2;
+  scene.add(ground);
+
+  // =========================================================================
+  // 7. Zona de Relief
+  // =========================================================================
+  const segments = 128;
+  const reliefGeometry = new THREE.PlaneGeometry(80, 80, segments, segments);
+  const positionAttribute = reliefGeometry.attributes.position;
+
+  const gridSize = segments + 1;
+  const heights = new Float32Array(gridSize * gridSize);
+
+  const numBulldozers = 2500;
+  const maxPathLength = 20;
+  const scrapeVolume = 0.15;
+  const dropRadius = 6;
+
+  for (let b = 0; b < numBulldozers; b++) {
+    let currX = Math.random() * segments;
+    let currY = Math.random() * segments;
+
+    const angle = Math.random() * Math.PI * 2;
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+
+    const pathLength = Math.floor(Math.random() * maxPathLength) + 5;
+    let bucket = 0;
+
+    // Faza A: Saparea
+    for (let step = 0; step < pathLength; step++) {
+      currX += dx;
+      currY += dy;
+
+      const gridX = Math.floor(currX);
+      const gridY = Math.floor(currY);
+
+      if (gridX < 0 || gridX >= gridSize || gridY < 0 || gridY >= gridSize) break;
+
+      const index = gridY * gridSize + gridX;
+      heights[index] -= scrapeVolume;
+      bucket += scrapeVolume;
+    }
+
+    // Faza B: Depozitarea
+    const endX = Math.floor(currX);
+    const endY = Math.floor(currY);
+
+    for (let rY = -dropRadius; rY <= dropRadius; rY++) {
+      for (let rX = -dropRadius; rX <= dropRadius; rX++) {
+        const dropX = endX + rX;
+        const dropY = endY + rY;
+
+        if (dropX >= 0 && dropX < gridSize && dropY >= 0 && dropY < gridSize) {
+          const dist = Math.sqrt(rX * rX + rY * rY);
+          if (dist <= dropRadius) {
+            const dropAmount = bucket * (1 - dist / dropRadius) * 0.15;
+            const dropIndex = dropY * gridSize + dropX;
+            heights[dropIndex] += dropAmount;
+          }
+        }
+      }
+    }
+  }
+
+  // Faza C: Netezirea (Smooth)
+  const smoothPasses = 3;
+  for (let pass = 0; pass < smoothPasses; pass++) {
+    const tempHeights = new Float32Array(heights.length);
+    for (let i = 0; i < heights.length; i++) tempHeights[i] = heights[i];
+
+    for (let y = 1; y < gridSize - 1; y++) {
+      for (let x = 1; x < gridSize - 1; x++) {
+        const i = y * gridSize + x;
+        tempHeights[i] = (heights[i] + heights[i - 1] + heights[i + 1] + heights[i - gridSize] + heights[i + gridSize]) / 5;
+      }
+    }
+    for (let i = 0; i < heights.length; i++) heights[i] = tempHeights[i];
+  }
+
+  // Aplicam inalțimile pe geometrie
+  for (let i = 0; i < positionAttribute.count; i++) {
+    let finalZ = heights[i];
+    if (finalZ < 0) finalZ = finalZ * 0.3; // Estompam vaile sub nivelul zero
+    positionAttribute.setZ(i, finalZ);
+  }
+
+  // calculari pentru coliziune si iluminare
+  reliefGeometry.computeVertexNormals();
+  reliefGeometry.computeBoundingBox();
+  reliefGeometry.computeBoundingSphere();
+
+  const reliefTexture = textureLoader.load('textures/grass.jpg');
+  reliefTexture.wrapS = THREE.RepeatWrapping;
+  reliefTexture.wrapT = THREE.RepeatWrapping;
+  reliefTexture.repeat.set(8, 8);
+  reliefTexture.colorSpace = THREE.SRGBColorSpace;
+
+  const reliefMaterial = new THREE.MeshStandardMaterial({
+    map: reliefTexture,
+    roughness: 0.9,
+    metalness: 0.0
+  });
+
+  const reliefMesh = new THREE.Mesh(reliefGeometry, reliefMaterial);
+  reliefMesh.rotation.x = -Math.PI / 2;
+  reliefMesh.position.y = 0.05;
+  scene.add(reliefMesh);
+
+  // =========================================================================
+  // 8. Gestionarea redimensionarii ferestrei
+  // =========================================================================
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // =========================================================================
+  // 9. Bucla de Animație & Coliziune (Raycaster)
+  // =========================================================================
+  const raycaster = new THREE.Raycaster();
+  const rayDirection = new THREE.Vector3(0, -1, 0);
+  const terrainObjects = [reliefMesh, ground];
+
+  function animate() {
+    requestAnimationFrame(animate);
+
+    controls.update();
+
+    const rayOrigin = new THREE.Vector3(camera.position.x, 200, camera.position.z);
+    raycaster.set(rayOrigin, rayDirection);
+
+    const intersects = raycaster.intersectObjects(terrainObjects);
+
+    if (intersects.length > 0) {
+      const terrainHeight = intersects[0].point.y;
+      const minCameraHeight = terrainHeight + 1.5;
+
+      if (camera.position.y < minCameraHeight) {
+        camera.position.y = minCameraHeight;
+
+        if (controls.target.y < terrainHeight) {
+          controls.target.y = terrainHeight;
+        }
+      }
+    }
+
+    renderer.render(scene, camera);
+  }
+
+  animate();
+</script>
+</body>
+</html>
