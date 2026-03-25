@@ -31,7 +31,7 @@
   import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
   // ==========================================
-  // INITIALIZARE SCENA SI RENDERER (CU UMBRE)
+  // INITIALIZARE SCENA SI RENDERER
   // ==========================================
   const scene = new THREE.Scene();
   const textureLoader = new THREE.TextureLoader();
@@ -58,7 +58,6 @@
   controls.dampingFactor = 0.05;
   controls.maxPolarAngle = Math.PI / 2;
 
-  // Reducem putin lumina ambientala ca sa se vada umbrele
   const ambientLight = new THREE.AmbientLight(0xffffff, 0.3);
   scene.add(ambientLight);
 
@@ -94,7 +93,7 @@
 
 
   // ==========================================
-  // TEREN (PRIMEȘTE UMBRE)
+  // TEREN
   // ==========================================
   const groundGeometry = new THREE.PlaneGeometry(600, 600);
 
@@ -170,7 +169,8 @@
       const gridY = Math.floor(i / gridSize);
       const maxDist = segments / 2;
 
-      if (params.maskType === 'compactRidge') {
+      if (params.maskType === 'compactRidge')
+      {
         const distFromCenterX = Math.abs(gridX - centerPoint);
         const distFromCenterY = Math.abs(gridY - centerPoint);
         const normalizedDist = Math.sqrt(
@@ -201,28 +201,25 @@
     const material = new THREE.MeshStandardMaterial({ map: meshTexture, roughness: 0.95 });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.rotation.x = -Math.PI / 2;
-
     return mesh;
   }
 
-  // ==========================================
-  // PEISAJ PROCEDURAL (PRIMEȘTE UMBRE)
-  // ==========================================
+  //peisaj
   const hillsParams = { numBulldozers: 2000, maxPathLength: 20, scrapeVolume: 0.15, dropRadius: 6, heightMultiplier: 1.0, maskType: 'none', smoothPasses: 3 };
   const hillsMesh = createProceduralTerrain(100, 128, hillsParams, grassTexture);
   hillsMesh.position.set(0, 0.05, 0);
-  hillsMesh.receiveShadow = true; // ACTIVARE UMBRA PE DEALURI
+  hillsMesh.receiveShadow = true; // umbra dealuri
   scene.add(hillsMesh);
 
   const mountainsParams = { numBulldozers: 8000, maxPathLength: 15, scrapeVolume: 0.5, dropRadius: 4, heightMultiplier: 9.0, smoothPasses: 3, maskType: 'compactRidge' };
   const mountainGroupMesh = createProceduralTerrain(200, 256, mountainsParams, rockTexture);
   mountainGroupMesh.position.set(0, -2.0, -70);
-  mountainGroupMesh.receiveShadow = true; // ACTIVARE UMBRA PE MUNTI
+  mountainGroupMesh.receiveShadow = true; // umbra munti
   scene.add(mountainGroupMesh);
 
 
   // ==========================================
-  // 1. CIRCUITUL STRADAL OVAL (PRIMEȘTE UMBRE)
+  // 1. CIRCUITUL STRADAL
   // ==========================================
   const trackGeometry = new THREE.RingGeometry(35, 42, 64);
   trackGeometry.rotateX(-Math.PI / 2);
@@ -236,13 +233,12 @@
   const trackMesh = new THREE.Mesh(trackGeometry, trackMaterial);
   trackMesh.scale.set(1.5, 1, 1);
   trackMesh.position.set(0, 0.1, 95);
-  trackMesh.receiveShadow = true; // ACTIVARE UMBRA PE PISTA
+  trackMesh.receiveShadow = true; // umbra pentru pista
   scene.add(trackMesh);
 
 
-  // ==========================================
-  // INCARCARE MODELE 3D (LASA SI PRIMESC UMBRE)
-  // ==========================================
+
+  // incarcare modele 3d
   const gltfLoader = new GLTFLoader();
 
   // 2. TURNUL LUI SAURON
@@ -253,7 +249,7 @@
     const box = new THREE.Box3().setFromObject(sauronTower);
     sauronTower.position.set(0, -box.min.y * sauronTower.scale.y, 95);
 
-    // ACTIVARE UMBRE PENTRU TURN
+    // activare umbre pentru turn
     sauronTower.traverse((child) => {
       if (child.isMesh) {
         child.castShadow = true;
@@ -268,7 +264,7 @@
   scene.add(dramaticLight);
 
 
-  // 3. COPACI INTERIOR
+  // 3. copacei
   const placedTrees = [];
   const interiorTreeConfig = { numTreesPerType: 4, centerZ: 95, maxRadius: 33, minRadius: 8 };
 
@@ -301,7 +297,7 @@
         treeClone.position.copy(newPosition);
         treeClone.rotation.y = Math.random() * Math.PI * 2;
 
-        // ACTIVARE UMBRE SI COLIZIUNI PENTRU COPACI INTERIOR
+        // activare umbre si coliziuni
         treeClone.traverse((child) => {
           if (child.isMesh) {
             terrainObjects.push(child);
@@ -330,7 +326,7 @@
   });
 
 
-  // 4. ADĂUGARE RĂMĂȘIȚE
+  // 4. schelet
   gltfLoader.load('models/remains.glb', function (gltf) {
     const remainsSingle = gltf.scene;
     remainsSingle.scale.set(1.5, 1.5, 1.5);
@@ -383,7 +379,7 @@
       treeClone.position.set(posX, 0, posZ);
       treeClone.rotation.y = Math.random() * Math.PI * 2;
 
-      // ACTIVARE UMBRE SI COLIZIUNI PENTRU COPACI EXTERIOR
+      // activare umbre si coliziuni
       treeClone.traverse((child) => {
         if (child.isMesh) {
           terrainObjects.push(child);
@@ -396,7 +392,7 @@
   });
 
 
-  // 6. ARMATĂ DE ORCI
+  // 6. orci
   gltfLoader.load('models/orc.glb', function (gltf) {
     const orcModel = gltf.scene;
     orcModel.scale.set(4.0, 4.0, 4.0);
@@ -413,7 +409,7 @@
       const orcClone = orcModel.clone();
       orcClone.position.set(armyFormation[i].x, armyFormation[i].y, armyFormation[i].z);
 
-      // ACTIVARE UMBRE SI COLIZIUNI PENTRU ORCI
+      // activare umbre si coliziuni
       orcClone.traverse((child) => {
         if (child.isMesh) {
           terrainObjects.push(child);
@@ -429,16 +425,11 @@
   // 7. STALPI DE ILUMINAT (TORTE SCUNDE, IN EXTERIOR, CU UMBRE MULTIPLE)
   // ==========================================
 
-  // Folosim loader-ul existent definit anterior in codul tau.
-  // const gltfLoader = new GLTFLoader(); // Aceasta linie exista deja sus.
 
   gltfLoader.load('models/manor_torch.glb', function (gltf) {
     const torchModel = gltf.scene;
     torchModel.name = "Tortas";
 
-    // --- SANITY CHECK SCALARE (Corectat: Mai mici decat copacii) ---
-    // User ceruse "mai mici", deci reducem drastic de la 1.0 la 0.35.
-    // Daca tot par mari, redu la 0.25. Daca sunt microscopice, mareste la 0.5.
     const torchScale = 0.35;
     torchModel.scale.set(torchScale, torchScale, torchScale);
 
@@ -451,7 +442,7 @@
       }
     });
 
-    // Configuratia asezarii (In EXTERIORUL ovalului)
+    // Configuratia asezarii
     const numTorches = 6; // Setat la 6 torte
     const trackCenterZ = 95;
     // Raza exterioara a drumului este 42 (pe Z) si 63 (pe X).
@@ -465,13 +456,13 @@
       const posX = Math.cos(angle) * outerRadiusX;
       const posZ = trackCenterZ + Math.sin(angle) * outerRadiusZ;
 
-      // 1. Adaugam modelul 3D
+      // Adaugam modelul 3D
       const torchClone = torchModel.clone();
 
       // Sanity check: Y=0.2 ridicat putin peste iarba (hillsMesh e la y=0.05)
       torchClone.position.set(posX, 0.2, posZ);
 
-      // Orientam torta sa priveasca spre turn/centru (-angle)
+      // Orientam torta sa priveasca spre turn/centru
       torchClone.rotation.y = -angle;
 
       // Activam umbrele pe structura tortei si adaugam la coliziuni camera
@@ -484,8 +475,8 @@
       });
       scene.add(torchClone);
 
-      // --- SANITY CHECK LUMINA SI UMBRE MULTIPLE ---
-      // 2. Adaugam SURSA DE LUMINA
+
+      // Adaugam sursa de lumina
       // Aflam inaltimea exacta a modelului scaled pentru a pune lumina in varf
       const boundingBox = new THREE.Box3().setFromObject(torchClone);
       const torchHeight = boundingBox.max.y;
@@ -493,7 +484,8 @@
       const torchLight = new THREE.PointLight(0xffaa00, 150, 60, 2); // color: portocaliu/fire
       torchLight.position.set(posX, torchHeight + 0.5, posZ); // Putin mai sus de varf
 
-      // ACTIVAM UMBRELE MULTIPLE PENTRU ACEASTA SURSA
+
+      // activam umbrele multiple
       torchLight.castShadow = true;
       torchLight.shadow.mapSize.width = 512;  // Rezolutie optimizata
       torchLight.shadow.mapSize.height = 512;
@@ -504,7 +496,7 @@
       scene.add(torchLight);
     }
 
-    console.log("Sanity Check: 6 Torte scunde scatterate in EXTERIOR, cu umbre multiple.");
+    console.log("Sanity Check");
 
   }, undefined, function (error) {
     console.error('Sanity check failed: Eroare la incarcarea manor_torch.glb:', error);
