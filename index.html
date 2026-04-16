@@ -34,6 +34,13 @@
   const scene = new THREE.Scene();
   const textureLoader = new THREE.TextureLoader();
 
+  // C2: Timpul si variabilele pentru obiect animat
+  const clock = new THREE.Clock();
+  let dragonModel;
+  let dragonMixer; // pentru animatia aripilor
+  let dragonTarget = new THREE.Vector3();
+  const dragonSpeed = 40; // viteza de zbor
+
   const skyTexture = textureLoader.load('textures/sky.jpg');
   skyTexture.mapping = THREE.EquirectangularReflectionMapping;
   skyTexture.colorSpace = THREE.SRGBColorSpace;
@@ -463,6 +470,53 @@
     }
   });
 
+  // C2.1: OBIECT IN MISCARE ALEATORIE  + ILUMINAT DINAMIC
+  // Functie pentru a alege un punct aleatoriu pe cer
+  function getRandomFlightPath() {
+    const x = (Math.random() - 0.5) * 400; // Intre -200 si 200 pe plansa
+    const y = 40 + Math.random() * 60;     // Zboara la o inaltime intre 40 si 100
+    const z = (Math.random() - 0.5) * 400;
+    return new THREE.Vector3(x, y, z);
+  }
+
+  gltfLoader.load('models/demon_dragon_full_texture.glb', function (gltf) {
+    dragonModel = gltf.scene;
+    dragonModel.name = "Dragon";
+
+    // SANITY CHECK SCALARE
+    const dScale = 6.0; // Modifica daca dragonul e prea mic sau urias
+    dragonModel.scale.set(dScale, dScale, dScale);
+
+    dragonModel.position.set(0, 80, 0); // Spawneaza sus in aer
+    dragonTarget = getRandomFlightPath(); // Primeste prima destinatie aleatorie
+
+    // Activam umbrele
+    dragonModel.traverse((child) => {
+      if (child.isMesh) {
+        child.castShadow = true;
+        child.receiveShadow = true;
+      }
+    });
+
+    // ILUMINAT DINAMIC
+    // Adaugam o aura/flacara
+    const dragonLight = new THREE.PointLight(0xff2200, 800, 150);
+    dragonLight.position.set(0, 2, 0);
+    dragonModel.add(dragonLight); // Adaugand-o in model, se misca automat cu el
+
+    scene.add(dragonModel);
+
+    // pornim animatia pentru aripi
+    if (gltf.animations && gltf.animations.length > 0) {
+      dragonMixer = new THREE.AnimationMixer(dragonModel);
+      const flyAction = dragonMixer.clipAction(gltf.animations[0]);
+      flyAction.play();
+    }
+
+    console.log("It works!");
+  }, undefined, function (error) {
+    console.error('Error loading model:', error);
+  });
   // C1: OBIECT CONTROLABIL
   const keys = { w: false, a: false, s: false, d: false };
 
@@ -535,6 +589,32 @@
   function animate() {
     requestAnimationFrame(animate);
 
+      const delta = clock.getDelta(); // Timpul trecut de la ultimul cadru (frame)
+
+      // C2.1: LOGICA DE ZBOR ALEATORIU PENTRU DRAGON
+      if (dragonModel) {
+        // 1. Daca avem mixer, dam play la animatia aripilor (frames update)
+        if (dragonMixer) {
+          dragonMixer.update(delta);
+        }
+
+        // 2. Calculam distanta pana la punctul tinta ales
+        const distanceToTarget = dragonModel.position.distanceTo(dragonTarget);
+
+        if (distanceToTarget < 5) {
+          // A ajuns la destinatie, alegem alt punct aleatoriu pe cer
+          dragonTarget = getRandomFlightPath();
+        } else {
+          // Nu a ajuns inca, calculam directia si il impingem in fata
+          const direction = new THREE.Vector3().subVectors(dragonTarget, dragonModel.position).normalize();
+          dragonModel.position.addScaledVector(direction, dragonSpeed * delta);
+
+          // Il rotim sa priveasca spre destinatie
+          const lookAtPos = dragonModel.position.clone().add(direction);
+          dragonModel.lookAt(lookAtPos);
+
+        }
+      }
     const time = Date.now() * 0.0015; // viteza cu care se misca lumina
     searchTarget.position.x = Math.sin(time) * 60;
     searchTarget.position.z = 95 - 40 + Math.cos(time * 0.5) * 20;
