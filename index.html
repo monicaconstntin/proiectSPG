@@ -30,9 +30,7 @@
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
   import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-  // ==========================================
   // INITIALIZARE SCENA SI RENDERER
-  // ==========================================
   const scene = new THREE.Scene();
   const textureLoader = new THREE.TextureLoader();
 
@@ -48,39 +46,35 @@
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setPixelRatio(window.devicePixelRatio);
 
-  // ACTIVARE UMBRE IN RENDERER
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap; // Umbre mai fine
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   document.body.appendChild(renderer.domElement);
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.05;
   controls.maxPolarAngle = Math.PI / 2;
+  controls.target.set(35, 0, 95);
+  controls.update();
 
+  // LUMINI
   const ambientLight = new THREE.AmbientLight(0xffffff, 0.3);
   scene.add(ambientLight);
 
-  // LUMINA DIRECTONALA PRINCIPALA (CU UMBRE)
-  const directionalLight = new THREE.DirectionalLight(0x778899, 1.5); // Nuanta moonlight
+  const directionalLight = new THREE.DirectionalLight(0x778899, 1.5);
   directionalLight.position.set(100, 150, -50);
 
-  // ACTIVARE SI CONFIGURARE UMBRE PENTRU LUMINA
   directionalLight.castShadow = true;
   directionalLight.shadow.camera.left = -150;
   directionalLight.shadow.camera.right = 150;
   directionalLight.shadow.camera.top = 150;
   directionalLight.shadow.camera.bottom = -150;
   directionalLight.shadow.camera.far = 500;
-  directionalLight.shadow.mapSize.width = 2048; // Calitate umbra
+  directionalLight.shadow.mapSize.width = 2048;
   directionalLight.shadow.mapSize.height = 2048;
-
   scene.add(directionalLight);
 
-
-  // ==========================================
-  // INCARCARE TEXTURI
-  // ==========================================
+  // TEXTURI SI SOL
   const grassTexture = textureLoader.load('textures/grass.jpg');
   grassTexture.wrapS = THREE.RepeatWrapping;
   grassTexture.wrapT = THREE.RepeatWrapping;
@@ -91,12 +85,7 @@
   rockTexture.wrapT = THREE.RepeatWrapping;
   rockTexture.colorSpace = THREE.SRGBColorSpace;
 
-
-  // ==========================================
-  // TEREN
-  // ==========================================
   const groundGeometry = new THREE.PlaneGeometry(600, 600);
-
   const groundGrassTexture = grassTexture.clone();
   groundGrassTexture.needsUpdate = true;
   groundGrassTexture.repeat.set(30, 30);
@@ -104,12 +93,10 @@
   const groundMaterial = new THREE.MeshStandardMaterial({ map: groundGrassTexture, roughness: 0.8 });
   const ground = new THREE.Mesh(groundGeometry, groundMaterial);
   ground.rotation.x = -Math.PI / 2;
-  ground.receiveShadow = true; // ACTIVARE UMBRA PE SOL
+  ground.receiveShadow = true;
   scene.add(ground);
 
-  // ==========================================
-  // FUNCTII TEREN PROCEDURAL
-  // ==========================================
+  // GENERARE TEREN PROCEDURAL
   function createProceduralTerrain(size, segments, params, baseTexture) {
     const geometry = new THREE.PlaneGeometry(size, size, segments, segments);
     const positionAttribute = geometry.attributes.position;
@@ -169,8 +156,7 @@
       const gridY = Math.floor(i / gridSize);
       const maxDist = segments / 2;
 
-      if (params.maskType === 'compactRidge')
-      {
+      if (params.maskType === 'compactRidge') {
         const distFromCenterX = Math.abs(gridX - centerPoint);
         const distFromCenterY = Math.abs(gridY - centerPoint);
         const normalizedDist = Math.sqrt(
@@ -204,23 +190,19 @@
     return mesh;
   }
 
-  //peisaj
   const hillsParams = { numBulldozers: 2000, maxPathLength: 20, scrapeVolume: 0.15, dropRadius: 6, heightMultiplier: 1.0, maskType: 'none', smoothPasses: 3 };
   const hillsMesh = createProceduralTerrain(100, 128, hillsParams, grassTexture);
   hillsMesh.position.set(0, 0.05, 0);
-  hillsMesh.receiveShadow = true; // umbra dealuri
+  hillsMesh.receiveShadow = true;
   scene.add(hillsMesh);
 
   const mountainsParams = { numBulldozers: 8000, maxPathLength: 15, scrapeVolume: 0.5, dropRadius: 4, heightMultiplier: 9.0, smoothPasses: 3, maskType: 'compactRidge' };
   const mountainGroupMesh = createProceduralTerrain(200, 256, mountainsParams, rockTexture);
   mountainGroupMesh.position.set(0, -2.0, -70);
-  mountainGroupMesh.receiveShadow = true; // umbra munti
+  mountainGroupMesh.receiveShadow = true;
   scene.add(mountainGroupMesh);
 
-
-  // ==========================================
-  // 1. CIRCUITUL STRADAL
-  // ==========================================
+  // CIRCUITUL
   const trackGeometry = new THREE.RingGeometry(35, 42, 64);
   trackGeometry.rotateX(-Math.PI / 2);
 
@@ -233,38 +215,48 @@
   const trackMesh = new THREE.Mesh(trackGeometry, trackMaterial);
   trackMesh.scale.set(1.5, 1, 1);
   trackMesh.position.set(0, 0.1, 95);
-  trackMesh.receiveShadow = true; // umbra pentru pista
+  trackMesh.receiveShadow = true;
   scene.add(trackMesh);
 
-
-
-  // incarcare modele 3d
   const gltfLoader = new GLTFLoader();
 
-  // 2. TURNUL LUI SAURON
+  // TURNUL LUI SAURON SI FARUL
   gltfLoader.load('models/sauron.glb', function (gltf) {
     const sauronTower = gltf.scene;
-    sauronTower.scale.set(0.15, 0.45, 0.25);
+    sauronTower.scale.set(0.20, 0.45, 0.30);
 
     const box = new THREE.Box3().setFromObject(sauronTower);
     sauronTower.position.set(0, -box.min.y * sauronTower.scale.y, 95);
 
-    // activare umbre pentru turn
     sauronTower.traverse((child) => {
       if (child.isMesh) {
         child.castShadow = true;
         child.receiveShadow = true;
+        terrainObjects.push(child); // pus in array-ul de coliziuni
       }
     });
     scene.add(sauronTower);
   });
 
-  const dramaticLight = new THREE.PointLight(0xff2200, 800, 150);
-  dramaticLight.position.set(0, 40, 95);
-  scene.add(dramaticLight);
+  const sauronSearchLight = new THREE.SpotLight(0xff0000, 3000);
+  sauronSearchLight.position.set(0, 40, 95);
+  sauronSearchLight.angle = Math.PI / 8;
+  sauronSearchLight.penumbra = 0.5;
+  sauronSearchLight.decay = 2;
+  sauronSearchLight.distance = 250;
 
+  sauronSearchLight.castShadow = true;
+  sauronSearchLight.shadow.mapSize.width = 1024;
+  sauronSearchLight.shadow.mapSize.height = 1024;
+  scene.add(sauronSearchLight);
 
-  // 3. copacei
+  // tinta farului (o miscam in functia animate)
+  const searchTarget = new THREE.Object3D();
+  searchTarget.position.set(0, 0, 50);
+  scene.add(searchTarget);
+  sauronSearchLight.target = searchTarget;
+
+  // COPACI INTERIOR
   const placedTrees = [];
   const interiorTreeConfig = { numTreesPerType: 4, centerZ: 95, maxRadius: 33, minRadius: 8 };
 
@@ -297,7 +289,6 @@
         treeClone.position.copy(newPosition);
         treeClone.rotation.y = Math.random() * Math.PI * 2;
 
-        // activare umbre si coliziuni
         treeClone.traverse((child) => {
           if (child.isMesh) {
             terrainObjects.push(child);
@@ -325,26 +316,24 @@
     placeTreeInsideOval(treeModel2, interiorTreeConfig, 2.0);
   });
 
-
-  // 4. schelet
+  // SCHELET
   gltfLoader.load('models/remains.glb', function (gltf) {
     const remainsSingle = gltf.scene;
     remainsSingle.scale.set(1.5, 1.5, 1.5);
     remainsSingle.position.set(50, 0, 170);
     remainsSingle.rotation.y = Math.PI / 4;
 
-    // ACTIVARE UMBRE PENTRU RAMASITE
     remainsSingle.traverse((child) => {
       if (child.isMesh) {
         child.castShadow = true;
         child.receiveShadow = true;
+        terrainObjects.push(child);
       }
     });
     scene.add(remainsSingle);
   });
 
-
-  // 5. COPACI EXTERIOR
+  // COPACI EXTERIOR
   const externalScatterConfig = {
     numTreesToScatter: 60, groundLimits: 280, trackCenterX: 0, trackCenterZ: 95, trackOuterRazaX: 42 * 1.5 + 5, trackOuterRazaZ: 42 + 5
   };
@@ -379,7 +368,6 @@
       treeClone.position.set(posX, 0, posZ);
       treeClone.rotation.y = Math.random() * Math.PI * 2;
 
-      // activare umbre si coliziuni
       treeClone.traverse((child) => {
         if (child.isMesh) {
           terrainObjects.push(child);
@@ -391,8 +379,7 @@
     }
   });
 
-
-  // 6. orci
+  // ARMATA DE ORCI
   gltfLoader.load('models/orc.glb', function (gltf) {
     const orcModel = gltf.scene;
     orcModel.scale.set(4.0, 4.0, 4.0);
@@ -409,7 +396,6 @@
       const orcClone = orcModel.clone();
       orcClone.position.set(armyFormation[i].x, armyFormation[i].y, armyFormation[i].z);
 
-      // activare umbre si coliziuni
       orcClone.traverse((child) => {
         if (child.isMesh) {
           terrainObjects.push(child);
@@ -421,19 +407,14 @@
     }
   });
 
-  // ==========================================
-  // 7. STALPI DE ILUMINAT (TORTE SCUNDE, IN EXTERIOR, CU UMBRE MULTIPLE)
-  // ==========================================
-
-
+  // TORTE
   gltfLoader.load('models/manor_torch.glb', function (gltf) {
     const torchModel = gltf.scene;
-    torchModel.name = "Tortas";
+    torchModel.name = "Torte";
 
     const torchScale = 0.35;
     torchModel.scale.set(torchScale, torchScale, torchScale);
 
-    // Sanity check: Fixam baza tortei la Y = 0 local
     torchModel.traverse((child) => {
       if (child.isMesh && child.geometry) {
         child.geometry.computeBoundingBox();
@@ -442,69 +423,104 @@
       }
     });
 
-    // Configuratia asezarii
-    const numTorches = 6; // Setat la 6 torte
+    const numTorches = 6;
     const trackCenterZ = 95;
-    // Raza exterioara a drumului este 42 (pe Z) si 63 (pe X).
-    // Ne asezam putin mai departe (48 pe Z, 72 pe X) pentru a fi pe iarba.
     const outerRadiusX = 48 * 1.5;
     const outerRadiusZ = 48;
 
     for (let i = 0; i < numTorches; i++) {
-      // Unghi si pozitie in forma de oval
       const angle = (i / numTorches) * Math.PI * 2;
       const posX = Math.cos(angle) * outerRadiusX;
       const posZ = trackCenterZ + Math.sin(angle) * outerRadiusZ;
 
-      // Adaugam modelul 3D
       const torchClone = torchModel.clone();
-
-      // Sanity check: Y=0.2 ridicat putin peste iarba (hillsMesh e la y=0.05)
       torchClone.position.set(posX, 0.2, posZ);
-
-      // Orientam torta sa priveasca spre turn/centru
       torchClone.rotation.y = -angle;
 
-      // Activam umbrele pe structura tortei si adaugam la coliziuni camera
       torchClone.traverse((child) => {
         if (child.isMesh) {
-          terrainObjects.push(child); // Adaugam pentru coliziunea camerei
+          terrainObjects.push(child);
           child.castShadow = true;
           child.receiveShadow = true;
         }
       });
       scene.add(torchClone);
 
-
-      // Adaugam sursa de lumina
-      // Aflam inaltimea exacta a modelului scaled pentru a pune lumina in varf
       const boundingBox = new THREE.Box3().setFromObject(torchClone);
       const torchHeight = boundingBox.max.y;
 
-      const torchLight = new THREE.PointLight(0xffaa00, 150, 60, 2); // color: portocaliu/fire
-      torchLight.position.set(posX, torchHeight + 0.5, posZ); // Putin mai sus de varf
+      const torchLight = new THREE.PointLight(0xffaa00, 600, 150, 2);
+      torchLight.position.set(posX, torchHeight + 0.5, posZ);
 
-
-      // activam umbrele multiple
       torchLight.castShadow = true;
-      torchLight.shadow.mapSize.width = 512;  // Rezolutie optimizata
+      torchLight.shadow.mapSize.width = 512;
       torchLight.shadow.mapSize.height = 512;
       torchLight.shadow.camera.near = 0.5;
       torchLight.shadow.camera.far = 60;
-      torchLight.shadow.bias = -0.002; // Previne shadow acne
+      torchLight.shadow.bias = -0.002;
 
       scene.add(torchLight);
     }
-
-    console.log("Sanity Check");
-
-  }, undefined, function (error) {
-    console.error('Sanity check failed: Eroare la incarcarea manor_torch.glb:', error);
   });
 
-  // ==========================================
-  // REDIMENSIONARE SI ANIMATIE
-  // ==========================================
+  // C1: OBIECT CONTROLABIL
+  const keys = { w: false, a: false, s: false, d: false };
+
+  document.addEventListener('keydown', (event) => {
+    const key = event.key.toLowerCase();
+    if (keys.hasOwnProperty(key)) keys[key] = true;
+  });
+
+  document.addEventListener('keyup', (event) => {
+    const key = event.key.toLowerCase();
+    if (keys.hasOwnProperty(key)) keys[key] = false;
+  });
+
+  // creare cub
+  const playerGeo = new THREE.BoxGeometry(2, 2, 2);
+  const playerMat = new THREE.MeshStandardMaterial({ color: 0xff0000 });
+  const playerBox = new THREE.Mesh(playerGeo, playerMat);
+  playerBox.position.y = 1;
+  playerBox.visible = false;
+
+  const playerGroup = new THREE.Group();
+  playerGroup.add(playerBox);
+  playerGroup.position.set(35, 0, 95);
+  scene.add(playerGroup);
+
+  // incarcam modelul
+  gltfLoader.load('models/gandalf_the_grey.glb', function (gltf) {
+    const gandalfModel = gltf.scene;
+    gandalfModel.name = "GandalfModel";
+
+    const scale = 1.0;
+    gandalfModel.scale.set(scale, scale, scale);
+
+    // pozitionam modelul astfel incat baza sa fie la y=0
+    const box = new THREE.Box3().setFromObject(gandalfModel);
+    console.log("Gandalf bounding box before:", box.min, box.max);
+
+    gandalfModel.position.y = -box.min.y;
+
+    playerGroup.add(gandalfModel);
+
+    gandalfModel.traverse((child) => {
+      if (child.isMesh) {
+        child.castShadow = true;
+        child.receiveShadow = true;
+      }
+    });
+
+    console.log("Gandalf loaded at world position:", gandalfModel.getWorldPosition(new THREE.Vector3()));
+    console.log("Player group position:", playerGroup.position);
+  }, undefined, function(error) {
+    console.error("Error loading model:", error);
+  });
+
+  const playerSpeed = 0.5;
+  const collisionRaycaster = new THREE.Raycaster();
+
+  // REDIMENSIONARE SI ARRAY OBIECTE
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
@@ -513,13 +529,67 @@
 
   const raycaster = new THREE.Raycaster();
   const rayDirection = new THREE.Vector3(0, -1, 0);
-
   const terrainObjects = [ground, hillsMesh, mountainGroupMesh];
 
+  // FUNCTIA DE ANIMATIE PRINCIPALA
   function animate() {
     requestAnimationFrame(animate);
+
+    const time = Date.now() * 0.0015; // viteza cu care se misca lumina
+    searchTarget.position.x = Math.sin(time) * 60;
+    searchTarget.position.z = 95 - 40 + Math.cos(time * 0.5) * 20;
+
+    //MISCARE JUCATOR SI COLIZIUNI
+    const turnSpeed = 0.05;
+    if (keys.a) playerGroup.rotation.y -= turnSpeed; // Minus vireaza la stanga
+    if (keys.d) playerGroup.rotation.y += turnSpeed; // Plus vireaza la dreapta
+
+    const direction = new THREE.Vector3(0, 0, -1);
+    direction.applyQuaternion(playerGroup.quaternion);
+
+    let moveDistance = 0;
+    if (keys.w) moveDistance = playerSpeed;
+    if (keys.s) moveDistance = -playerSpeed;
+
+    if (moveDistance !== 0) {
+      const rayDir = direction.clone();
+      if (moveDistance < 0) rayDir.negate();
+
+      const rightVector = new THREE.Vector3(-direction.z, 0, direction.x).normalize();
+
+      // definim 3 puncte de start pentru raze: Centru, Stanga, Dreapta (Hitbox larg)
+      const rayOrigins = [
+        playerGroup.position.clone(),
+        playerGroup.position.clone().addScaledVector(rightVector, 0.8),
+        playerGroup.position.clone().addScaledVector(rightVector, -0.8)
+      ];
+
+      const staticObstacles = terrainObjects.slice(3);
+      let canMove = true;
+
+      for (let i = 0; i < rayOrigins.length; i++) {
+        rayOrigins[i].y += 0.5; // ridicam la nivelul obstacolelor
+        collisionRaycaster.set(rayOrigins[i], rayDir);
+
+        const hits = collisionRaycaster.intersectObjects(staticObstacles, true);
+
+        if (hits.length > 0 && hits[0].distance < 1.5) {
+          canMove = false;
+          break;
+        }
+      }
+
+      if (canMove) {
+        playerGroup.position.addScaledVector(direction, moveDistance);
+      }
+    }
+
+    // camera urmareste cursiv jucatorul
+    controls.target.copy(playerGroup.position);
+    controls.target.y = 1; // Inaltimea la care sa fie tinta camerei
     controls.update();
 
+    // RAYCASTER PENTRU INALTIMEA CAMEREI PESTE SOL
     const rayOrigin = new THREE.Vector3(camera.position.x, 300, camera.position.z);
     raycaster.set(rayOrigin, rayDirection);
     const intersects = raycaster.intersectObjects(terrainObjects);
