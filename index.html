@@ -29,6 +29,7 @@
   import * as THREE from 'three';
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
   import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+  import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
   // INITIALIZARE SCENA SI RENDERER
   const scene = new THREE.Scene();
@@ -40,6 +41,10 @@
   let dragonMixer; // pentru animatia aripilor
   let dragonTarget = new THREE.Vector3();
   const dragonSpeed = 40; // viteza de zbor
+
+  // Variabile pentru Cai (Miscare prestabilita)
+  const horses = [];
+  const horseMixers = []; // Pentru animatia de alergare
 
   const skyTexture = textureLoader.load('textures/sky.jpg');
   skyTexture.mapping = THREE.EquirectangularReflectionMapping;
@@ -484,7 +489,7 @@
     dragonModel.name = "Dragon";
 
     // SANITY CHECK SCALARE
-    const dScale = 6.0; // Modifica daca dragonul e prea mic sau urias
+    const dScale = 8.0; // Modifica daca dragonul e prea mic sau urias
     dragonModel.scale.set(dScale, dScale, dScale);
 
     dragonModel.position.set(0, 80, 0); // Spawneaza sus in aer
@@ -517,6 +522,57 @@
   }, undefined, function (error) {
     console.error('Error loading model:', error);
   });
+
+  // C2.2: OBIECTE CU MISCARE PRESTABILITA
+
+  gltfLoader.load('models/horsex3.glb', function (gltf) {
+    const baseHorse = gltf.scene;
+
+    const hScale = 1.5;
+    baseHorse.scale.set(hScale, hScale, hScale);
+
+    const numHorses = 3;
+
+    for (let i = 0; i < numHorses; i++) {
+      const horseClone = SkeletonUtils.clone(baseHorse);
+
+      // Cream un "Container" invizibil care se va plimba pe pista
+      const horseContainer = new THREE.Group();
+
+      // Ridicam in interiorul containerului
+      horseClone.position.y = 1.5;
+
+      // Rotim calul o singura data in container ca sa priveasca mereu in fata
+      horseClone.rotation.y = Math.PI / 2;
+
+      horseContainer.add(horseClone);
+      scene.add(horseContainer);
+
+      if (gltf.animations && gltf.animations.length > 0) {
+        const mixer = new THREE.AnimationMixer(horseClone);
+        mixer.clipAction(gltf.animations[0]).play();
+        horseMixers.push(mixer);
+      }
+
+      // Salvam containerul in lista
+      horses.push({
+        container: horseContainer,
+        angleOffset: i * ((Math.PI * 2) / numHorses)
+      });
+
+      horseClone.traverse((child) => {
+        if (child.isMesh) {
+          child.castShadow = true;
+          child.receiveShadow = true;
+        }
+      });
+    }
+
+    console.log("Sanity Check: Caii au fost bagati in containere.");
+  }, undefined, function (error) {
+    console.error('Error loading the model', error);
+  });
+
   // C1: OBIECT CONTROLABIL
   const keys = { w: false, a: false, s: false, d: false };
 
@@ -591,9 +647,49 @@
 
       const delta = clock.getDelta(); // Timpul trecut de la ultimul cadru (frame)
 
+    // C2.2: LOGICA DE MISCARE PRESTABILITA
+
+    // Update la animatiile de galop
+    for (let mixer of horseMixers) {
+      mixer.update(delta);
+    }
+
+    const timeRunning = Date.now() * 0.0005; // viteza
+
+    // Parametrii circuitului
+    const trackCenterX = 0;
+    const trackCenterZ = 95;
+    const radiusZ = 38.5; // Mijlocul pistei pe axa Z
+    const radiusX = 38.5 * 1.5; // Mijlocul pistei pe axa X
+
+    for (let i = 0; i < horses.length; i++) {
+      const horseData = horses[i];
+
+      // Decalaj intre cai
+      const spacing = i * (Math.PI / 2);
+      const currentAngle = timeRunning - spacing;
+
+      // Pozitia pe traseu
+      const posX = Math.cos(currentAngle) * radiusX;
+      const posZ = trackCenterZ + Math.sin(currentAngle) * radiusZ;
+
+      // Punctul spre care trebuie sa priveasca
+      const nextAngle = currentAngle + 0.1;
+      const nextPosX = Math.cos(nextAngle) * radiusX;
+      const nextPosZ = trackCenterZ + Math.sin(nextAngle) * radiusZ;
+
+      // Alegem inaltimea la care vrem sa stea calul
+      const inaltimeCal = 3.0;
+
+      // 1. Mutam TOT CONTAINERUL in aer la aceasta inaltime
+      horseData.container.position.set(posX, inaltimeCal, posZ);
+
+      // 2. Facem containerul sa priveasca spre urmatorul punct, la aceeasi inaltime
+      horseData.container.lookAt(nextPosX, inaltimeCal, nextPosZ);
+    }
       // C2.1: LOGICA DE ZBOR ALEATORIU PENTRU DRAGON
       if (dragonModel) {
-        // 1. Daca avem mixer, dam play la animatia aripilor (frames update)
+        // 1. dam play la animatia aripilor (frames update)
         if (dragonMixer) {
           dragonMixer.update(delta);
         }
