@@ -46,6 +46,9 @@
   const horses = [];
   const horseMixers = []; // Pentru animatia de alergare
 
+  // Array dedicat doar pentru obiectele de care jucătorul se poate lovi
+  const obstacles = [];
+
   const skyTexture = textureLoader.load('textures/sky.jpg');
   skyTexture.mapping = THREE.EquirectangularReflectionMapping;
   skyTexture.colorSpace = THREE.SRGBColorSpace;
@@ -232,7 +235,7 @@
 
   const gltfLoader = new GLTFLoader();
 
-  // TURNUL LUI SAURON SI FARUL
+  // TURNUL LUI SAURON
   gltfLoader.load('models/sauron.glb', function (gltf) {
     const sauronTower = gltf.scene;
     sauronTower.scale.set(0.20, 0.45, 0.30);
@@ -244,9 +247,10 @@
       if (child.isMesh) {
         child.castShadow = true;
         child.receiveShadow = true;
-        terrainObjects.push(child); // pus in array-ul de coliziuni
       }
     });
+
+    obstacles.push(sauronTower);
     scene.add(sauronTower);
   });
 
@@ -303,9 +307,9 @@
 
         treeClone.traverse((child) => {
           if (child.isMesh) {
-            terrainObjects.push(child);
             child.castShadow = true;
             child.receiveShadow = true;
+            obstacles.push(child);
           }
         });
 
@@ -339,7 +343,7 @@
       if (child.isMesh) {
         child.castShadow = true;
         child.receiveShadow = true;
-        terrainObjects.push(child);
+        obstacles.push(child);
       }
     });
     scene.add(remainsSingle);
@@ -382,9 +386,9 @@
 
       treeClone.traverse((child) => {
         if (child.isMesh) {
-          terrainObjects.push(child);
           child.castShadow = true;
           child.receiveShadow = true;
+          obstacles.push(child);
         }
       });
       scene.add(treeClone);
@@ -410,9 +414,9 @@
 
       orcClone.traverse((child) => {
         if (child.isMesh) {
-          terrainObjects.push(child);
           child.castShadow = true;
           child.receiveShadow = true;
+          obstacles.push(child);
         }
       });
       scene.add(orcClone);
@@ -451,9 +455,9 @@
 
       torchClone.traverse((child) => {
         if (child.isMesh) {
-          terrainObjects.push(child);
           child.castShadow = true;
           child.receiveShadow = true;
+          obstacles.push(child);
         }
       });
       scene.add(torchClone);
@@ -603,26 +607,30 @@
     const gandalfModel = gltf.scene;
     gandalfModel.name = "GandalfModel";
 
-    const scale = 1.0;
+    const scale = 0.05;
     gandalfModel.scale.set(scale, scale, scale);
 
-    // pozitionam modelul astfel incat baza sa fie la y=0
-    const box = new THREE.Box3().setFromObject(gandalfModel);
-    console.log("Gandalf bounding box before:", box.min, box.max);
+    // 1. REPARAREA ROTAȚIEI (Îl ridicăm în picioare)
+    gandalfModel.rotation.x = -Math.PI / 2;
 
+    // 2. ACTUALIZĂM POZIȚIA (Ca să stea cu picioarele pe pământ)
+    gandalfModel.updateMatrixWorld();
+    const box = new THREE.Box3().setFromObject(gandalfModel);
+
+    // Îi setăm înălțimea astfel încât baza (picioarele) să fie la nivelul Y=0 relativ la grupul lui
     gandalfModel.position.y = -box.min.y;
 
+    // 3. REPARAREA CONTROLULUI
+    // Îl adăugăm în playerGroup (care e controlat de taste), NU în scene!
     playerGroup.add(gandalfModel);
 
+    // Activăm umbrele
     gandalfModel.traverse((child) => {
       if (child.isMesh) {
         child.castShadow = true;
         child.receiveShadow = true;
       }
     });
-
-    console.log("Gandalf loaded at world position:", gandalfModel.getWorldPosition(new THREE.Vector3()));
-    console.log("Player group position:", playerGroup.position);
   }, undefined, function(error) {
     console.error("Error loading model:", error);
   });
@@ -733,23 +741,29 @@
 
       const rightVector = new THREE.Vector3(-direction.z, 0, direction.x).normalize();
 
-      // definim 3 puncte de start pentru raze: Centru, Stanga, Dreapta (Hitbox larg)
+      // definim 6 puncte de start pentru raze (3 jos si 3 sus)
       const rayOrigins = [
-        playerGroup.position.clone(),
-        playerGroup.position.clone().addScaledVector(rightVector, 0.8),
-        playerGroup.position.clone().addScaledVector(rightVector, -0.8)
+        // Lasere la nivelul picioarelor (Y = 0.5)
+        playerGroup.position.clone().setY(playerGroup.position.y + 0.5),
+        playerGroup.position.clone().addScaledVector(rightVector, 1.2).setY(playerGroup.position.y + 0.5),
+        playerGroup.position.clone().addScaledVector(rightVector, -1.2).setY(playerGroup.position.y + 0.5),
+
+        // Lasere la nivelul pieptului (Y = 2.0)
+        playerGroup.position.clone().setY(playerGroup.position.y + 2.0),
+        playerGroup.position.clone().addScaledVector(rightVector, 1.2).setY(playerGroup.position.y + 2.0),
+        playerGroup.position.clone().addScaledVector(rightVector, -1.2).setY(playerGroup.position.y + 2.0)
       ];
 
-      const staticObstacles = terrainObjects.slice(3);
       let canMove = true;
 
       for (let i = 0; i < rayOrigins.length; i++) {
-        rayOrigins[i].y += 0.5; // ridicam la nivelul obstacolelor
+        // ATENȚIE: Am șters "rayOrigins[i].y += 2.0;" de aici, pentru că le-am setat înălțimile manual mai sus
         collisionRaycaster.set(rayOrigins[i], rayDir);
 
-        const hits = collisionRaycaster.intersectObjects(staticObstacles, true);
+        // Căutăm coliziuni DOAR în array-ul 'obstacles'
+        const hits = collisionRaycaster.intersectObjects(obstacles, true);
 
-        if (hits.length > 0 && hits[0].distance < 1.5) {
+        if (hits.length > 0 && hits[0].distance < 2.0) {
           canMove = false;
           break;
         }
@@ -759,7 +773,6 @@
         playerGroup.position.addScaledVector(direction, moveDistance);
       }
     }
-
     // camera urmareste cursiv jucatorul
     controls.target.copy(playerGroup.position);
     controls.target.y = 1; // Inaltimea la care sa fie tinta camerei
