@@ -479,8 +479,8 @@
     }
   });
 
-  // C2.1: OBIECT IN MISCARE ALEATORIE  + ILUMINAT DINAMIC
-  // Functie pentru a alege un punct aleatoriu pe cer
+  // C2.1: OBIECT IN MISCARE ALEATORIE
+  // traiectorie random dragon
   function getRandomFlightPath() {
     const x = (Math.random() - 0.5) * 400; // Intre -200 si 200 pe plansa
     const y = 40 + Math.random() * 60;     // Zboara la o inaltime intre 40 si 100
@@ -492,14 +492,14 @@
     dragonModel = gltf.scene;
     dragonModel.name = "Dragon";
 
-    // SANITY CHECK SCALARE
-    const dScale = 8.0; // Modifica daca dragonul e prea mic sau urias
+    // SCALARE
+    const dScale = 8.0;
     dragonModel.scale.set(dScale, dScale, dScale);
 
-    dragonModel.position.set(0, 80, 0); // Spawneaza sus in aer
+    dragonModel.position.set(0, 80, 0); // apare in aer
     dragonTarget = getRandomFlightPath(); // Primeste prima destinatie aleatorie
 
-    // Activam umbrele
+    // activare umbre
     dragonModel.traverse((child) => {
       if (child.isMesh) {
         child.castShadow = true;
@@ -507,11 +507,10 @@
       }
     });
 
-    // ILUMINAT DINAMIC
     // Adaugam o aura/flacara
     const dragonLight = new THREE.PointLight(0xff2200, 800, 150);
     dragonLight.position.set(0, 2, 0);
-    dragonModel.add(dragonLight); // Adaugand-o in model, se misca automat cu el
+    dragonModel.add(dragonLight);
 
     scene.add(dragonModel);
 
@@ -572,7 +571,7 @@
       });
     }
 
-    console.log("Sanity Check: Caii au fost bagati in containere.");
+    console.log("It works!");
   }, undefined, function (error) {
     console.error('Error loading the model', error);
   });
@@ -610,21 +609,20 @@
     const scale = 0.05;
     gandalfModel.scale.set(scale, scale, scale);
 
-    // 1. REPARAREA ROTAȚIEI (Îl ridicăm în picioare)
+    // rotatie
     gandalfModel.rotation.x = -Math.PI / 2;
 
-    // 2. ACTUALIZĂM POZIȚIA (Ca să stea cu picioarele pe pământ)
+    // pozitie
     gandalfModel.updateMatrixWorld();
     const box = new THREE.Box3().setFromObject(gandalfModel);
 
-    // Îi setăm înălțimea astfel încât baza (picioarele) să fie la nivelul Y=0 relativ la grupul lui
+    // ii setam inalțimea astfel incât baza să fie la nivelul Y=0
     gandalfModel.position.y = -box.min.y;
 
-    // 3. REPARAREA CONTROLULUI
-    // Îl adăugăm în playerGroup (care e controlat de taste), NU în scene!
+    // il adaugam in playerGroup
     playerGroup.add(gandalfModel);
 
-    // Activăm umbrele
+    // Activam umbrele
     gandalfModel.traverse((child) => {
       if (child.isMesh) {
         child.castShadow = true;
@@ -657,7 +655,6 @@
 
     // C2.2: LOGICA DE MISCARE PRESTABILITA
 
-    // Update la animatiile de galop
     for (let mixer of horseMixers) {
       mixer.update(delta);
     }
@@ -686,10 +683,10 @@
       const nextPosX = Math.cos(nextAngle) * radiusX;
       const nextPosZ = trackCenterZ + Math.sin(nextAngle) * radiusZ;
 
-      // Alegem inaltimea la care vrem sa stea calul
+      // Alegem inaltimea la care vrem sa stea obiectul
       const inaltimeCal = 3.0;
 
-      // 1. Mutam TOT CONTAINERUL in aer la aceasta inaltime
+      // 1. Mutam container ul
       horseData.container.position.set(posX, inaltimeCal, posZ);
 
       // 2. Facem containerul sa priveasca spre urmatorul punct, la aceeasi inaltime
@@ -706,10 +703,10 @@
         const distanceToTarget = dragonModel.position.distanceTo(dragonTarget);
 
         if (distanceToTarget < 5) {
-          // A ajuns la destinatie, alegem alt punct aleatoriu pe cer
+          // a ajuns la destinatie, alegem alt punct aleatoriu pe cer
           dragonTarget = getRandomFlightPath();
         } else {
-          // Nu a ajuns inca, calculam directia si il impingem in fata
+          // daca nu a ajuns, calculam directia si il impingem in fata
           const direction = new THREE.Vector3().subVectors(dragonTarget, dragonModel.position).normalize();
           dragonModel.position.addScaledVector(direction, dragonSpeed * delta);
 
@@ -748,7 +745,7 @@
         playerGroup.position.clone().addScaledVector(rightVector, 1.2).setY(playerGroup.position.y + 0.5),
         playerGroup.position.clone().addScaledVector(rightVector, -1.2).setY(playerGroup.position.y + 0.5),
 
-        // Lasere la nivelul pieptului (Y = 2.0)
+        // Lasere (Y = 2.0)
         playerGroup.position.clone().setY(playerGroup.position.y + 2.0),
         playerGroup.position.clone().addScaledVector(rightVector, 1.2).setY(playerGroup.position.y + 2.0),
         playerGroup.position.clone().addScaledVector(rightVector, -1.2).setY(playerGroup.position.y + 2.0)
@@ -757,10 +754,9 @@
       let canMove = true;
 
       for (let i = 0; i < rayOrigins.length; i++) {
-        // ATENȚIE: Am șters "rayOrigins[i].y += 2.0;" de aici, pentru că le-am setat înălțimile manual mai sus
+
         collisionRaycaster.set(rayOrigins[i], rayDir);
 
-        // Căutăm coliziuni DOAR în array-ul 'obstacles'
         const hits = collisionRaycaster.intersectObjects(obstacles, true);
 
         if (hits.length > 0 && hits[0].distance < 2.0) {
